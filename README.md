@@ -1,111 +1,86 @@
-# libinput-gestures Configuration Scripts
+# libinput-gestures Scripts
 
-This repository contains custom scripts for configuring and managing gestures using `libinput-gestures`. These scripts are designed to add productivity-enhancing gesture controls for your Linux desktop environment.
+[![CI](https://github.com/kleinpanic/libinput-gestures-scripts/actions/workflows/ci.yml/badge.svg)](https://github.com/kleinpanic/libinput-gestures-scripts/actions/workflows/ci.yml)
 
-## 📋 Prerequisites
+Small Bash scripts meant to be bound to touchpad gestures with [`libinput-gestures`](https://github.com/bulletmark/libinput-gestures) on an X11 desktop: open/close the [`skippy-xd`](https://github.com/felixfung/skippy-xd) window overview, and step through dwm tags.
 
-Before using these scripts, ensure you have the following dependencies installed:
+## 📂 Files
 
-- `libinput`
-- `libinput-gestures`
-- `xdotool`
-- `skippy-xd` (for window management)
+```
+├── skippy-xd-scripts/
+│   ├── skippy-manager.sh   # start | stop skippy-xd (combines the two below)
+│   ├── start-skippy.sh     # start skippy-xd if it isn't running
+│   └── close-skippy.sh     # kill skippy-xd and refocus the previous window
+└── switch_tags/
+    └── switch_tag.sh       # next | prev dwm tag (1–9, wraps around)
+```
 
-### Install Dependencies
+## ✨ What each script does
 
-To install the required dependencies, run:
+### `skippy-xd-scripts/skippy-manager.sh {start|stop}`
+
+- `start`: if no `skippy-xd` process is running, launches `skippy-xd` in the background (output discarded).
+- `stop`: if `skippy-xd` is running, records the focused window (`xdotool getwindowfocus`), kills `skippy-xd` (`pkill -x`), waits until it has exited, then re-activates that window (`xdotool windowactivate`).
+- Any other argument (or none) prints usage and exits 1.
+
+### `skippy-xd-scripts/start-skippy.sh`
+
+Same as `skippy-manager.sh start`, but leaves `skippy-xd`'s output attached.
+
+### `skippy-xd-scripts/close-skippy.sh`
+
+Same as `skippy-manager.sh stop`.
+
+### `switch_tags/switch_tag.sh {next|prev}`
+
+For **dwm with the IPC patch**. Reads the first monitor's current tag bitmask with `dwm-msg get_monitors | jq -r '.[0].tagset.current'`, converts it to a tag number (1–9), then presses `Super+<n>` with `xdotool` to move to the next or previous tag, wrapping 9→1 and 1→9. It assumes your dwm `MODKEY` is Super and `Super+1`…`Super+9` view tags 1–9 (dwm's default `TAGKEYS`). It exits with an error if more than one tag is selected, since the bitmask then isn't a single tag.
+
+## 📋 Requirements
+
+- An X11 session
+- `libinput-gestures`: not packaged in Ubuntu, install it from upstream (see its README). Add yourself to the `input` group with `sudo gpasswd -a "$USER" input`, then log out and back in.
+- `libinput-tools` (used by `libinput-gestures`), `xdotool`, and `procps` (`pgrep`/`pkill`)
+- For the skippy scripts: `skippy-xd` (not in Ubuntu's repos; build it from upstream)
+- For `switch_tag.sh`: dwm patched with IPC (provides `dwm-msg`), and `jq`
+
+On Debian/Ubuntu the packaged parts are:
 
 ```bash
-# On Debian/Ubuntu-based systems
-sudo apt install libinput-tools xdotool skippy-xd
+sudo apt install libinput-tools xdotool jq procps
 ```
-
-### Setup `libinput-gestures`
-
-1. Install `libinput-gestures` from source or package manager:
-
-```bash
-# Debian/Ubuntu
-sudo apt install libinput-gestures
-
-# Add your user to the `input` group:
-sudo gpasswd -a $USER input
-```
-
-2. Verify installation:
-
-```bash
-libinput-gestures-setup autostart
-libinput-gestures-setup start
-```
-
-## 📂 File Structure
-
-```
-├── libinput-gestures.conf   # Main configuration file for gestures
-├── scripts/
-│   ├── 3-finger-swipe-up.sh  # Triggers Skippy-XD for window overview
-│   ├── 3-finger-tap.sh       # Launches dmenu
-│   └── other-scripts.sh      # Custom scripts for other gestures
-```
-
-## ✨ Features
-
-### 3-Finger Swipe Up (Activate Skippy-XD)
-
-Swipe three fingers up to activate a window overview using `skippy-xd`. This gesture allows you to view all open windows and switch between them easily.
-
-- Script: `scripts/3-finger-swipe-up.sh`
-- Command used: `skippy-xd --activate-window-picker`
-
-### 3-Finger Tap (Launch dmenu)
-
-Tapping with three fingers on the trackpad will open `dmenu`, a fast and minimal application launcher for your desktop.
-
-- Script: `scripts/3-finger-tap.sh`
-- Command used: `dmenu_run`
-
-### Custom Gestures
-
-You can easily modify the existing gestures or add new ones by editing the `libinput-gestures.conf` file and linking them to your custom scripts. See the configuration section below for more details.
 
 ## ⚙️ Configuration
 
-### `libinput-gestures.conf`
-
-Here is an example of how the `libinput-gestures.conf` file is structured to trigger the scripts:
+Clone the repo somewhere stable and point `~/.config/libinput-gestures.conf` at the scripts by absolute path. Example (pick whatever gestures you like):
 
 ```ini
-# Swipe Up (3 fingers): Open skippy-xd
-gesture swipe up 3 xdotool exec ~/scripts/3-finger-swipe-up.sh
+# 3-finger swipe up/down: open/close the skippy-xd overview
+gesture swipe up    3 /path/to/libinput-gestures-scripts/skippy-xd-scripts/skippy-manager.sh start
+gesture swipe down  3 /path/to/libinput-gestures-scripts/skippy-xd-scripts/skippy-manager.sh stop
 
-# Tap (3 fingers): Open dmenu
-gesture swipe down 3 xdotool exec ~/scripts/3-finger-tap.sh
-
-# Add more gestures below as needed...
+# 3-finger swipe left/right: previous/next dwm tag
+gesture swipe right 3 /path/to/libinput-gestures-scripts/switch_tags/switch_tag.sh prev
+gesture swipe left  3 /path/to/libinput-gestures-scripts/switch_tags/switch_tag.sh next
 ```
 
-To apply changes to the configuration, restart `libinput-gestures`:
+Then:
 
 ```bash
-libinput-gestures-setup restart
+libinput-gestures-setup autostart start   # first time
+libinput-gestures-setup restart           # after editing the config
 ```
 
-## 🛠️ Customization
+Run `libinput-gestures -d` to see which gestures are detected and which command each would run.
 
-- **Add New Gestures**: Modify the `libinput-gestures.conf` file and create new scripts inside the `scripts/` directory.
-- **Debugging**: Run `libinput-gestures -d` to view gesture logs and troubleshoot any issues.
-  
-## 💡 Tips
+## 🧪 Checks
 
-- Ensure that your user is added to the `input` group by running `sudo gpasswd -a $USER input`.
-- To autostart `libinput-gestures` on boot, run `libinput-gestures-setup autostart`.
-- You can create more advanced gesture bindings by combining `xdotool` commands in your scripts.
+CI runs `bash -n` and `shellcheck` on every `*.sh`. Locally:
+
+```bash
+find . -name '*.sh' -not -path './.git/*' -exec bash -n {} \;
+find . -name '*.sh' -not -path './.git/*' -exec shellcheck {} +
+```
 
 ## 📜 License
 
-This project is licensed under the MIT License. See the `LICENSE` file for more details.
-
-## 🤝 Contributions
-
-Feel free to fork this repository and submit pull requests for any enhancements or additional gesture configurations you create!
+GPL-3.0. See [`LICENSE`](LICENSE).
